@@ -1,0 +1,24 @@
+:root { --cor: #1f4e79; --fundo: #eef2f7; --borda: #d6dce4; --erro: #b3261e; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fundo); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #222; }
+main { max-width: 720px; margin: 32px auto; padding: 0 16px; }
+.card { background: #fff; border: 1px solid var(--borda); border-radius: 8px; padding: 20px 24px; margin-bottom: 12px; }
+.cabecalho { border-top: 8px solid var(--cor); }
+.cabecalho h1 { margin: 0 0 8px; font-size: 1.6rem; }
+.obs { color: var(--erro); font-size: .85rem; margin-bottom: 0; }
+.aviso { background: #fff3cd; padding: 6px 10px; border-radius: 4px; }
+label { display: block; font-weight: 600; margin-bottom: 6px; }
+.req { color: var(--erro); }
+.ajuda { color: #666; font-size: .9rem; margin-bottom: 8px; }
+input[type=text], input[type=email], input[type=number], input[type=date], textarea, select {
+  width: 100%; padding: 9px 11px; border: 1px solid var(--borda); border-radius: 6px; font: inherit; }
+input:focus, textarea:focus, select:focus { outline: 2px solid var(--cor); outline-offset: -1px; }
+textarea { resize: vertical; }
+.campo ul { list-style: none; padding: 0; margin: 0; }
+.campo li label { font-weight: normal; display: flex; gap: 8px; align-items: center; margin: 4px 0; }
+.com-erro { border-color: var(--erro); }
+.msg-erro { color: var(--erro); font-size: .9rem; margin-top: 6px; }
+.contador { text-align: right; font-size: .8rem; color: #777; margin-top: 4px; }
+.contador.limite { color: var(--erro); }
+.btn { background: var(--cor); color: #fff; border: 0; border-radius: 6px; padding: 10px 24px; font: inherit; cursor: pointer; }
+.btn:hover { filter: brightness(1.1); }

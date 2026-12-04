@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ formulario.titulo }}{% endblock %}
+{% block content %}
+<div class="card cabecalho">
+  <h1>{{ formulario.titulo }}</h1>
+  {% if formulario.descricao %}<p>{{ formulario.descricao|linebreaksbr }}</p>{% endif %}
+  {% if not formulario.ativo %}<p class="aviso">Formulário fechado — visualização de administrador.</p>{% endif %}
+  <p class="obs"><span class="req">*</span> Obrigatório</p>
+</div>
+
+<form method="post" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="card erro">{{ form.non_field_errors }}</div>{% endif %}
+  {% for field in form %}
+  <div class="card campo{% if field.errors %} com-erro{% endif %}">
+    <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="req">*</span>{% endif %}</label>
+    {% if field.help_text %}<div class="ajuda">{{ field.help_text }}</div>{% endif %}
+    {{ field }}
+    {% if field.field.max_length %}<div class="contador" data-for="{{ field.id_for_label }}" data-max="{{ field.field.max_length }}"></div>{% endif %}
+    {% for e in field.errors %}<div class="msg-erro">{{ e }}</div>{% endfor %}
+  </div>
+  {% endfor %}
+  <button type="submit" class="btn">Enviar</button>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll(".contador").forEach(function (c) {
+  var el = document.getElementById(c.dataset.for), max = +c.dataset.max;
+  if (!el) return;
+  function upd() { c.textContent = el.value.length + " / " + max; c.classList.toggle("limite", el.value.length >= max); }
+  el.addEventListener("input", upd); upd();
+});
+</script>
+{% endblock %}
