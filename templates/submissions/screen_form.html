@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% load i18n static %}
+{% block title %}{{ dynamic_form.title }}{% endblock %}
+{% block main_class %}screen{% endblock %}
+{% block head %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="{% static 'css/screen.css' %}">
+<script>document.documentElement.classList.add("js");</script>
+{% endblock %}
+
+{% block content %}
+<form method="post" novalidate class="screen-app" id="screen-form">
+  {% csrf_token %}
+  <header class="screen-header">
+    <div class="screen-brand">
+      <span class="brand">FichaZero</span>
+      <span class="brand-divider" aria-hidden="true"></span>
+      <div class="screen-title">
+        <h1>{{ dynamic_form.title }}</h1>
+        {% if dynamic_form.description %}<p>{{ dynamic_form.description|truncatechars:90 }}</p>{% endif %}
+      </div>
+    </div>
+    {% if chips or column %}
+    <dl class="chips">
+      {% if column %}<div class="chip"><dt>{% translate "Folha" %}</dt><dd>{% if sheet %}{{ sheet.number }} · {% endif %}{% blocktranslate with total=dynamic_form.sheet_columns %}coluna {{ column }} de {{ total }}{% endblocktranslate %}</dd></div>{% endif %}
+      {% for chip in chips %}
+      <div class="chip"><dt>{{ chip.label }}</dt><dd{% if chip.name %} data-chip="{{ chip.name }}"{% endif %}>{{ chip.value|default:"—" }}</dd></div>
+      {% endfor %}
+    </dl>
+    {% endif %}
+  </header>
+
+  <nav class="steps" role="tablist" aria-label="{% translate 'Etapas' %}">
+    {% for section in sections %}
+    <button type="button" role="tab" id="tab-{{ section.number }}" aria-controls="step-{{ section.number }}" class="step{% if section.has_error %} has-error{% endif %}">
+      <span class="step-mark" aria-hidden="true"><span>{{ section.number }}</span></span>
+      <span class="step-title">{{ section.title }}</span>
+    </button>
+    {% endfor %}
+    <button type="button" role="tab" id="tab-send" aria-controls="step-send" class="step">
+      <span class="step-mark" aria-hidden="true"><span>{{ sections|length|add:1 }}</span></span>
+      <span class="step-title">{% translate "Envio" %}</span>
+    </button>
+  </nav>
+
+  <div class="screen-content" id="screen-content">
+    {% if not dynamic_form.is_active %}<p class="banner banner-warning">{% translate "Formulário fechado — visualização de administrador." %}</p>{% endif %}
+    {% if form.errors %}<p class="banner banner-error" role="alert">{% translate "Corrija os campos marcados em vermelho." %}</p>{% endif %}
+    {% for error in form.non_field_errors %}<p class="banner banner-error">{{ error }}</p>{% endfor %}
+
+    {% for section in sections %}
+    <section class="step-panel" role="tabpanel" id="step-{{ section.number }}" aria-labelledby="tab-{{ section.number }}"{% if section.has_error %} data-error{% endif %}>
+      <div class="panel-head">
+        <h2>{{ section.title }}</h2>
+        <span class="answered" data-answered></span>
+      </div>
+      {% for block in section.blocks %}{% include "submissions/screen/_block.html" %}{% endfor %}
+    </section>
+    {% endfor %}
+
+    <section class="step-panel" role="tabpanel" id="step-send" aria-labelledby="tab-send">
+      <div class="panel-head"><h2>{% translate "Envio" %}</h2></div>
+      <div class="summary">
+        {% for section in sections %}
+        <div class="summary-card" data-summary="{{ forloop.counter0 }}">
+          <h3>{{ section.title }}</h3>
+          <p data-summary-text></p>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="missing" data-missing hidden>
+        <h3>{% translate "Faltam campos obrigatórios" %}</h3>
+        <ul></ul>
+      </div>
+      <button type="submit" class="btn-send">{% translate "Enviar" %}</button>
+    </section>
+  </div>
+
+  <footer class="screen-footer">
+    <button type="button" class="btn-outline" data-prev>{% translate "Voltar" %}</button>
+    <span class="position" data-position></span>
+    <button type="button" class="btn-primary" data-next>{% translate "Próximo" %}</button>
+  </footer>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/signature.js' %}" defer></script>
+<script src="{% static 'js/form.js' %}" defer></script>
+<script src="{% static 'js/screen.js' %}" defer></script>
+{% endblock %}

@@ -7,6 +7,9 @@
   const statusElement = document.getElementById("status");
   const multiButton = document.getElementById("multi");
   const saveButton = document.getElementById("save");
+  const undoButton = document.getElementById("undo");
+  const redoButton = document.getElementById("redo");
+  const columnsElement = document.getElementById("columns");
   const types = new Map(config.types.map((type) => [type.code, type]));
   const pages = new Map(config.pages.map((page) => [page.number, page]));
 
@@ -19,10 +22,13 @@
     options: "Opções (uma por linha)",
     regex: "Validação (regex)",
     regex_message: "Mensagem de erro da regex",
+    unit: "Unidade (ex.: bar, °C)",
   };
   const MIN_SIZE = 0.004;
 
   let fields = config.fields;
+  // Colunas de registro: cada resposta preenche a próxima; só a 1ª é mapeada
+  let columns = { count: config.columns.count, offsets: [...config.columns.offsets] };
   let deleted = [];
   let errors = new Map(); // campo -> mensagens
   let selected = null; // campo selecionado
@@ -31,9 +37,19 @@
   let dirty = false;
   let multi = []; // regiões marcadas para amarrar: { field, region }
   let multiMode = false; // botão "Selecionar vários" (equivale a segurar Shift)
+  let chosen = []; // vários campos selecionados (Ctrl / Shift + clique)
+  let anchor = null; // início do intervalo do Shift + clique na lista
+
+  // Desfazer / refazer: cópia do estado depois de cada alteração
+  const HISTORY_LIMIT = 100;
+  let history = [];
+  let position = -1;
+  let savedPosition = 0;
+  let lastCommit = { tag: null, time: 0 };
 
   // ---------- utilidades ----------
   const usesOptions = (field) => types.get(field.field_type).optionRegions;
+  const fixedOptions = (field) => types.get(field.field_type).fixedOptions;
   const centerX = (r) => r.x + r.width / 2;
   const centerY = (r) => r.y + r.height / 2;
   const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
@@ -45,10 +61,81 @@
     return element;
   }
 
-  function markDirty() {
+  // tag: alterações seguidas com a mesma tag (digitação, setas) viram um só passo
+  function markDirty(tag = null) {
     dirty = true;
     statusElement.textContent = "Alterações não salvas";
+    commit(tag);
   }
+
+  // ---------- desfazer / refazer ----------
+  const currentSelection = () => (chosen.length > 1 ? chosen : selected ? [selected] : []);
+
+  function snapshot() {
+    return {
+      fields: structuredClone(fields),
+      deleted: [...deleted],
+      columns: structuredClone(columns),
+      selection: currentSelection().map((field) => fields.indexOf(field)),
+    };
+  }
+
+  function commit(tag) {
+    const now = Date.now();
+    const merge = tag !== null && tag === lastCommit.tag && now - lastCommit.time < 1500
+      && position > 0 && position !== savedPosition;
+    history = history.slice(0, position + 1);
+    if (merge) {
+      history[position] = snapshot();
+    } else {
+      history.push(snapshot());
+      position += 1;
+      if (history.length > HISTORY_LIMIT) {
+        history.shift();
+        position -= 1;
+        savedPosition -= 1;
+      }
+    }
+    lastCommit = { tag, time: now };
+    updateHistoryButtons();
+  }
+
+  // A seleção feita depois da alteração volta junto ao desfazer / refazer
+  function rememberSelection() {
+    if (position >= 0) history[position].selection = currentSelection().map((field) => fields.indexOf(field));
+  }
+
+  function resetHistory() {
+    history = [snapshot()];
+    position = 0;
+    savedPosition = 0;
+    lastCommit = { tag: null, time: 0 };
+    updateHistoryButtons();
+  }
+
+  function updateHistoryButtons() {
+    undoButton.disabled = position <= 0;
+    redoButton.disabled = position >= history.length - 1;
+  }
+
+  function restore(index) {
+    position = index;
+    const state = history[index];
+    fields = structuredClone(state.fields);
+    deleted = [...state.deleted];
+    columns = structuredClone(state.columns);
+    renderColumns();
+    errors = new Map();
+    lastCommit = { tag: null, time: 0 };
+    dirty = position !== savedPosition;
+    statusElement.textContent = dirty ? "Alterações não salvas" : "";
+    setMultiMode(false);
+    choose(state.selection.map((i) => fields[i]).filter(Boolean));
+    updateHistoryButtons();
+  }
+
+  const undo = () => { if (position > 0) restore(position - 1); };
+  const redo = () => { if (position < history.length - 1) restore(position + 1); };
 
   function toRegion(page, [x0, y0, x1, y1]) {
     x0 = clamp(x0, 0, 1);
@@ -121,7 +208,14 @@
 
   function suggestOption(field, region) {
     const used = field.regions.filter((r) => r !== region).map((r) => r.option);
-    const missing = field.options.split("\n").map((o) => o.trim()).filter((o) => o && !used.includes(o));
+    const fixed = fixedOptions(field);
+    const known = fixed.length ? fixed : field.options.split("\n").map((o) => o.trim());
+    const missing = known.filter((o) => o && !used.includes(o));
+    // Opções fixas (C / NC / NA): vale o cabeçalho da coluna, se for uma delas
+    if (fixed.length) {
+      const found = [boxText(region), textAbove(region)].map((text) => text.trim().toUpperCase());
+      return found.find((text) => missing.includes(text)) || missing[0] || fixed[0];
+    }
     const candidates = [...missing, boxText(region), textAbove(region)];
     const suggestion = candidates.find((text) => text && !used.includes(text));
     if (suggestion) return suggestion;
@@ -136,7 +230,7 @@
       id: null, order: Math.max(0, ...fields.map((f) => f.order)) + 1, field_type: type, label,
       name: "", help_text: "", placeholder: "", required: false, min_length: null,
       max_length: null, min_value: "", max_value: "", options: "", regex: "", regex_message: "",
-      regions,
+      section: "", group: "", unit: "", regions,
     };
     fields.push(field);
     return field;
@@ -147,7 +241,45 @@
     selected = field;
     selectedRegion = region;
     multi = [];
+    chosen = field ? [field] : [];
+    anchor = field;
+    rememberSelection();
     render();
+  }
+
+  // Vários campos de uma vez (na ordem da lista)
+  function choose(list) {
+    if (list.length <= 1) {
+      select(list[0] || null);
+      return;
+    }
+    selected = null;
+    selectedRegion = null;
+    adding = false;
+    multi = [];
+    chosen = [...list].sort((a, b) => fields.indexOf(a) - fields.indexOf(b));
+    rememberSelection();
+    render();
+  }
+
+  // Ctrl + clique: inclui ou tira o campo da seleção
+  function toggleChosen(field) {
+    const current = currentSelection();
+    choose(current.includes(field) ? current.filter((f) => f !== field) : [...current, field]);
+    anchor = field;
+  }
+
+  function clickListItem(event, field) {
+    if (event.shiftKey && anchor && fields.includes(anchor)) {
+      const keep = anchor;
+      const [start, end] = [fields.indexOf(anchor), fields.indexOf(field)].sort((a, b) => a - b);
+      choose(fields.slice(start, end + 1));
+      anchor = keep;
+    } else if (event.ctrlKey || event.metaKey) {
+      toggleChosen(field);
+    } else {
+      select(field);
+    }
   }
 
   // ---------- amarrar quadrados ----------
@@ -171,6 +303,7 @@
     adding = false;
     selected = null;
     selectedRegion = null;
+    chosen = [];
     render();
   }
 
@@ -186,7 +319,7 @@
       a.page - b.page || (Math.abs(a.y - b.y) > 0.006 ? a.y - b.y : a.x - b.x)
     ));
     const keep = involved.find(usesOptions) || involved.find(({ id }) => id !== null) || involved[0];
-    if (!usesOptions(keep)) {
+    if (!usesOptions(keep) || types.get(type).fixedOptions.length) {
       keep.options = "";
       keep.label = textLeft(regions[0]) || keep.label;
     }
@@ -248,7 +381,19 @@
     select(null);
   }
 
+  function removeFields(list) {
+    if (list.some(({ id }) => id !== null)
+      && !confirm(`Excluir ${list.length} campos? As respostas já enviadas são mantidas.`)) return;
+    list.forEach(discard);
+    markDirty();
+    select(null);
+  }
+
   function removeSelection() {
+    if (chosen.length > 1) {
+      removeFields(chosen);
+      return;
+    }
     if (!selected) return;
     if (selectedRegion && selected.regions.length > 1) {
       selected.regions = selected.regions.filter((r) => r !== selectedRegion);
@@ -265,6 +410,9 @@
       const [first] = field.regions;
       // O rótulo sugerido era o texto da caixinha, que agora vira a opção
       if (first && field.label === boxText(first)) field.label = textLeft(first) || field.label;
+      // Nomes livres não valem para opções fixas (C / NC / NA): sugere de novo
+      const fixed = fixedOptions(field);
+      if (fixed.length) field.regions.forEach((region) => { if (!fixed.includes(region.option)) region.option = ""; });
       field.regions.forEach((region) => {
         region.option ||= suggestOption(field, region);
       });
@@ -325,6 +473,94 @@
     if (done < times) statusElement.textContent = `Repetido em ${done} de ${times} linhas: não há linha livre abaixo`;
   }
 
+  // ---------- colunas de registro ----------
+  const columnsReady = () => columns.count <= 1 || columns.offsets.length === columns.count;
+
+  // Região de referência: a primeira (de cima para baixo) que está numa célula da tabela
+  function referenceCell() {
+    const regions = fields.flatMap((field) => field.regions)
+      .sort((a, b) => a.page - b.page || a.y - b.y || a.x - b.x);
+    for (const region of regions) {
+      const cell = cellAt(region.page, centerX(region), centerY(region));
+      if (cell) return { region, cell };
+    }
+    return null;
+  }
+
+  // Anda para a direita pelas células da tabela, a partir da coluna mapeada
+  function detectColumns() {
+    const found = referenceCell();
+    if (!found) return null;
+    const { region, cell } = found;
+    const offsets = [0];
+    let current = cell;
+    for (let index = 1; index < columns.count; index += 1) {
+      current = cellAt(region.page, current[2] + 0.004, centerY(region));
+      if (!current) return null;
+      offsets.push(current[0] - cell[0]);
+    }
+    return offsets;
+  }
+
+  function setColumns(count, offsets) {
+    columns = { count, offsets };
+    markDirty();
+    renderColumns();
+    renderRegions();
+  }
+
+  function renderColumns() {
+    const count = create("input", { type: "number", className: "small", min: 1, max: 31, value: columns.count });
+    const spacing = create("input", { type: "number", className: "small", min: 0.1, max: 50, step: 0.01 });
+    if (columns.offsets.length > 1) spacing.value = (columns.offsets[1] * 100).toFixed(2);
+    const hint = create("div", { className: "hint" });
+
+    const detect = () => {
+      const offsets = detectColumns();
+      if (offsets) {
+        setColumns(columns.count, offsets);
+      } else {
+        hint.textContent = "Não achei as colunas da tabela. Informe a distância entre colunas.";
+        hint.classList.add("editor-error");
+      }
+    };
+    count.addEventListener("change", () => {
+      const value = clamp(Math.round(Number(count.value) || 1), 1, 31);
+      columns = { count: value, offsets: value > 1 ? columns.offsets.slice(0, value) : [] };
+      if (value > 1 && columns.offsets.length !== value) {
+        detect();
+        if (!columnsReady()) { markDirty(); renderRegions(); }
+      } else {
+        setColumns(value, columns.offsets);
+      }
+    });
+    spacing.addEventListener("change", () => {
+      const step = Number(spacing.value) / 100;
+      if (step > 0) setColumns(columns.count, Array.from({ length: columns.count }, (_, i) => i * step));
+    });
+
+    if (columns.count <= 1) {
+      hint.textContent = "Uma resposta por folha. Use mais colunas quando a folha tiver várias medições (ex.: início e meio de turno).";
+    } else if (!columnsReady()) {
+      hint.textContent = "Clique em “Detectar colunas” (ou informe a distância) antes de salvar.";
+      hint.classList.add("editor-error");
+    } else {
+      hint.textContent = `Mapeie só a 1ª coluna. As outras ${columns.count - 1} aparecem tracejadas; cada resposta preenche a próxima.`;
+    }
+    const parts = [
+      create("label", { className: "row" }, "Colunas de registro ", count),
+      hint,
+    ];
+    if (columns.count > 1) {
+      parts.push(
+        create("div", { className: "row" },
+          create("button", { type: "button", className: "button", textContent: "Detectar colunas", onclick: detect })),
+        create("label", { className: "row" }, "Distância entre colunas (% da página) ", spacing),
+      );
+    }
+    columnsElement.replaceChildren(...parts);
+  }
+
   // ---------- desenho ----------
   function render() {
     renderRegions();
@@ -340,7 +576,20 @@
   }
 
   function renderRegions() {
-    pagesElement.querySelectorAll(".editor-region").forEach((element) => element.remove());
+    pagesElement.querySelectorAll(".editor-region, .editor-ghost").forEach((element) => element.remove());
+    if (columns.count > 1 && columnsReady()) {
+      for (const field of fields) {
+        for (const region of field.regions) {
+          const pageElement = pagesElement.querySelector(`[data-page="${region.page}"]`);
+          if (!pageElement) continue;
+          for (const offset of columns.offsets.slice(1)) {
+            const ghost = create("div", { className: "editor-ghost" });
+            place(ghost, { ...region, x: region.x + offset });
+            pageElement.append(ghost);
+          }
+        }
+      }
+    }
     for (const field of fields) {
       for (const region of field.regions) {
         const pageElement = pagesElement.querySelector(`[data-page="${region.page}"]`);
@@ -348,7 +597,7 @@
         const element = create("div", { className: "editor-region" }, create("div", { className: "handle" }));
         element.title = field.label + (region.option ? `: ${region.option}` : "");
         element.classList.toggle("required", field.required);
-        element.classList.toggle("active", selectedRegion ? region === selectedRegion : field === selected);
+        element.classList.toggle("active", selectedRegion ? region === selectedRegion : chosen.includes(field));
         element.classList.toggle("tied", usesOptions(field));
         element.classList.toggle("sibling", field === selected && region !== selectedRegion);
         element.classList.toggle("marked", isMarked(region));
@@ -364,8 +613,13 @@
     document.getElementById("count").textContent = fields.length;
     listElement.replaceChildren(...fields.map((field) => {
       const suffix = field.regions.length ? "" : " (sem região)";
-      const item = create("li", { textContent: field.label + suffix, onclick: () => select(field) });
-      item.classList.toggle("active", field === selected);
+      const item = create("li", {
+        textContent: field.label + suffix,
+        onclick: (event) => clickListItem(event, field),
+        // Evita selecionar o texto da lista com Shift + clique
+        onmousedown: (event) => { if (event.shiftKey) event.preventDefault(); },
+      });
+      item.classList.toggle("active", chosen.includes(field));
       item.classList.toggle("unplaced", !field.regions.length);
       item.classList.toggle("invalid", errors.has(field));
       return item;
@@ -377,9 +631,22 @@
     const element = create(tag, { value: object[key] ?? "", ...rest });
     element.addEventListener("input", () => {
       object[key] = nullable && element.value === "" ? null : element.value;
-      markDirty();
+      markDirty(element);
       renderRegions();
       renderList();
+    });
+    return create("label", { textContent: label }, element);
+  }
+
+  // Opção escolhida de uma lista fixa (ex.: C / NC / NA)
+  function optionSelect(region, label, options, onfocus) {
+    const element = create("select", { onfocus });
+    options.forEach((option) => element.append(new Option(option, option)));
+    element.value = region.option;
+    element.addEventListener("change", () => {
+      region.option = element.value;
+      markDirty();
+      renderRegions();
     });
     return create("label", { textContent: label }, element);
   }
@@ -398,15 +665,66 @@
       }),
       button("Amarrar: só um pode ser marcado", () => tie("radio"), !enough),
       button("Amarrar: vários podem ser marcados", () => tie("checkboxes"), !enough),
+      button("Amarrar como Conformidade (C / NC / NA)", () => tie("conformity"), !enough),
       button("Cancelar", () => { setMultiMode(false); select(null); }),
+    );
+  }
+
+  // Vários campos selecionados: o que dá para mudar em todos de uma vez
+  function renderChosen() {
+    const list = chosen;
+    const shared = (key, label) => {
+      const same = list.every((field) => field[key] === list[0][key]);
+      const element = create("input", {
+        value: same ? list[0][key] : "", placeholder: same ? "" : "(valores diferentes)",
+      });
+      element.addEventListener("input", () => {
+        list.forEach((field) => { field[key] = element.value; });
+        markDirty(element);
+      });
+      return create("label", { textContent: label }, element);
+    };
+    const required = create("input", { type: "checkbox", checked: list.every((field) => field.required) });
+    required.indeterminate = !required.checked && list.some((field) => field.required);
+    required.onchange = () => {
+      list.forEach((field) => { field.required = required.checked; });
+      markDirty();
+      renderRegions();
+    };
+    const regions = list.flatMap((field) => field.regions.map((region) => ({ field, region })));
+    const button = (textContent, onclick, className = "button", disabled = false) => create("div", { className: "row" },
+      create("button", { type: "button", className, textContent, onclick, disabled }));
+    const tieAll = (type) => {
+      multi = regions;
+      chosen = [];
+      tie(type);
+    };
+    propertiesElement.replaceChildren(
+      create("strong", { textContent: `${list.length} campos selecionados` }),
+      create("div", {
+        className: "hint",
+        textContent: "Shift + clique na lista seleciona um intervalo; Ctrl + clique inclui ou tira um campo. "
+          + "Arraste ou use as setas para mover todos; Delete exclui.",
+      }),
+      create("label", { className: "check" }, required, "Obrigatório"),
+      shared("section", "Etapa (modo Tela)"),
+      shared("group", "Grupo (ex.: Segurança)"),
+      button("Amarrar: só um pode ser marcado", () => tieAll("radio"), "button", regions.length < 2),
+      button("Amarrar como Conformidade (C / NC / NA)", () => tieAll("conformity"), "button", regions.length < 2),
+      button(`Excluir ${list.length} campos`, () => removeFields(list), "button danger"),
+      button("Cancelar seleção", () => select(null)),
     );
   }
 
   function renderProperties() {
     const field = selected;
-    propertiesElement.hidden = !field && !multi.length;
+    propertiesElement.hidden = !field && !multi.length && chosen.length < 2;
     if (multi.length) {
       renderMulti();
+      return;
+    }
+    if (chosen.length > 1) {
+      renderChosen();
       return;
     }
     if (!field) return;
@@ -439,9 +757,12 @@
         textContent: "Um quadrado por opção. Para incluir mais, clique em “Adicionar quadrados” e depois em cada um deles na página.",
       }));
       field.regions.forEach((region, index) => {
-        parts.push(input(region, "option", `Opção ${index + 1}`, {
-          onfocus: () => { selectedRegion = region; renderRegions(); },
-        }));
+        const onfocus = () => { selectedRegion = region; renderRegions(); };
+        if (type.fixedOptions.length) {
+          parts.push(optionSelect(region, `Quadrado ${index + 1}`, type.fixedOptions, onfocus));
+        } else {
+          parts.push(input(region, "option", `Opção ${index + 1}`, { onfocus }));
+        }
       });
       const button = create("button", {
         type: "button", textContent: adding ? "Adicionando… (Esc para terminar)" : "Adicionar quadrados",
@@ -466,6 +787,8 @@
 
     parts.push(
       input(field, "help_text", "Texto de ajuda"),
+      input(field, "section", "Etapa (modo Tela)"),
+      input(field, "group", "Grupo (ex.: Segurança)"),
       input(field, "name", "Identificador (vazio = automático)"),
     );
 
@@ -499,10 +822,15 @@
     });
     const start = position(event);
     const marking = event.shiftKey || multiMode;
+    const toggling = (event.ctrlKey || event.metaKey) && !marking;
     const regionElement = event.target.closest(".editor-region");
     const resizing = event.target.classList.contains("handle");
     const target = regionElement?.target;
     const original = target && { ...target.region };
+    // Arrastar um dos campos selecionados move todos eles
+    const group = target && !resizing && chosen.length > 1 && chosen.includes(target.field)
+      ? chosen.flatMap((field) => field.regions.map((region) => [region, { ...region }]))
+      : null;
     const draft = target ? null : pageElement.appendChild(create("div", { className: "editor-draft" }));
     let moved = false;
     let rect = null;
@@ -517,8 +845,20 @@
         return;
       }
       const { region } = target;
-      const dx = now.x - start.x;
-      const dy = now.y - start.y;
+      let dx = now.x - start.x;
+      let dy = now.y - start.y;
+      if (group) {
+        for (const [, before] of group) {
+          dx = clamp(dx, -before.x, 1 - before.x - before.width);
+          dy = clamp(dy, -before.y, 1 - before.y - before.height);
+        }
+        for (const [item, before] of group) {
+          item.x = before.x + dx;
+          item.y = before.y + dy;
+        }
+        renderRegions();
+        return;
+      }
       if (resizing) {
         region.width = clamp(original.width + dx, MIN_SIZE, 1 - region.x);
         region.height = clamp(original.height + dy, MIN_SIZE, 1 - region.y);
@@ -534,7 +874,13 @@
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);
       draft?.remove();
-      if (marking && e.type !== "pointercancel") {
+      if (group && moved) {
+        if (e.type === "pointercancel") group.forEach(([item, before]) => Object.assign(item, before));
+        else markDirty();
+        render();
+      } else if (toggling && target && !moved && e.type !== "pointercancel") {
+        toggleChosen(target.field);
+      } else if (marking && e.type !== "pointercancel") {
         endMarking();
       } else if (target) {
         if (moved) markDirty();
@@ -579,6 +925,20 @@
   }
 
   document.addEventListener("keydown", (event) => {
+    const command = (event.ctrlKey || event.metaKey) && !event.altKey ? event.key.toLowerCase() : "";
+    if (command === "s") {
+      event.preventDefault();
+      if (!saveButton.disabled) save();
+      return;
+    }
+    // Dentro de uma caixa de texto, Ctrl+Z desfaz a digitação (do próprio navegador)
+    const typing = event.target.closest("input:not([type=checkbox]):not([type=radio]), textarea");
+    if ((command === "z" || command === "y") && !typing) {
+      event.preventDefault();
+      if (command === "y" || event.shiftKey) redo();
+      else undo();
+      return;
+    }
     if (event.target.closest("input, textarea, select, button, a")) return;
     if (event.key === "Escape") {
       if (adding) {
@@ -590,7 +950,7 @@
       }
       return;
     }
-    if (!selected) return;
+    if (!selected && chosen.length < 2) return;
     if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
       removeSelection();
@@ -600,11 +960,12 @@
     if (!direction) return;
     event.preventDefault();
     const step = event.shiftKey ? 0.005 : 0.001;
-    for (const region of selectedRegion ? [selectedRegion] : selected.regions) {
+    const moving = selectedRegion ? [selectedRegion] : currentSelection().flatMap((field) => field.regions);
+    for (const region of moving) {
       region.x = clamp(region.x + direction[0] * step, 0, 1 - region.width);
       region.y = clamp(region.y + direction[1] * step, 0, 1 - region.height);
     }
-    markDirty();
+    markDirty("arrows");
     renderRegions();
   });
 
@@ -613,12 +974,13 @@
     for (const field of fields) {
       if (usesOptions(field) && field.regions.length) {
         field.regions.forEach((region) => { region.option = region.option.trim(); });
-        field.options = [...new Set(field.regions.map((region) => region.option))].join("\n");
+        field.options = fixedOptions(field).length
+          ? "" : [...new Set(field.regions.map((region) => region.option))].join("\n");
       }
     }
     saveButton.disabled = true;
     statusElement.textContent = "Salvando…";
-    const index = selected ? fields.indexOf(selected) : -1;
+    const picked = currentSelection().map((field) => fields.indexOf(field));
     const sent = fields;
     try {
       const response = await fetch(location.href, {
@@ -627,10 +989,15 @@
           "Content-Type": "application/json",
           "X-CSRFToken": document.querySelector("[name=csrfmiddlewaretoken]").value,
         },
-        body: JSON.stringify({ fields, deleted }),
+        body: JSON.stringify({ fields, deleted, columns }),
       });
       const data = response.headers.get("Content-Type")?.includes("json") ? await response.json() : {};
       errors = new Map(Object.entries(data.errors || {}).map(([i, messages]) => [sent[i], messages]));
+      if (!response.ok && data.columns) {
+        statusElement.textContent = data.columns;
+        render();
+        return;
+      }
       if (!response.ok) {
         const [first] = errors.keys();
         statusElement.textContent = first ? `${errors.size} campo(s) com erro` : "Não foi possível salvar. Recarregue a página e tente de novo.";
@@ -641,7 +1008,9 @@
       deleted = [];
       dirty = false;
       statusElement.textContent = "Salvo";
-      select(fields[index] || null);
+      // Os campos novos ganharam id: o histórico anterior não vale mais
+      resetHistory();
+      choose(picked.map((i) => fields[i]).filter(Boolean));
     } catch {
       statusElement.textContent = "Não foi possível salvar. Verifique a conexão.";
     } finally {
@@ -651,6 +1020,8 @@
 
   saveButton.addEventListener("click", save);
   multiButton.addEventListener("click", () => setMultiMode(!multiMode));
+  undoButton.addEventListener("click", undo);
+  redoButton.addEventListener("click", redo);
   window.addEventListener("beforeunload", (event) => {
     if (dirty) event.preventDefault();
   });
@@ -663,5 +1034,7 @@
     element.addEventListener("pointerdown", startDrag);
     pagesElement.append(element);
   }
+  renderColumns();
+  resetHistory();
   render();
 })();

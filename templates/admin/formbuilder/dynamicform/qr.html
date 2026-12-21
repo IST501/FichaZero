@@ -1,0 +1,45 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% block breadcrumbs %}
+<ol class="breadcrumbs">
+  <li><a href="{% url 'admin:index' %}">{% translate "Início" %}</a></li>
+  <li><a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a></li>
+  <li><a href="{% url 'admin:formbuilder_dynamicform_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a></li>
+  <li><a href="{% url 'admin:formbuilder_dynamicform_change' original.pk %}">{{ original }}</a></li>
+  <li aria-current="page">{{ title }}</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+{% url 'admin:formbuilder_dynamicform_qr' original.pk as qr_url_admin %}
+<div id="content-main" class="qr-page">
+  <div class="qr-image">{{ qr_svg|safe }}</div>
+  <div class="qr-info">
+    <p>{% translate "Ao ler com a câmera do celular ou tablet, abre:" %}<br><a href="{{ qr_url }}" target="_blank" class="qr-link">{{ qr_url }}</a></p>
+
+    {% if original.scan_code %}
+    <p class="help">{% blocktranslate with code=original.scan_code %}O QR passa pelo código “{{ code }}”. Quando este formulário for substituído (nova revisão), coloque o mesmo código no novo e desative este: o QR impresso continua valendo.{% endblocktranslate %}</p>
+    {% else %}
+    <p class="suggest-warning">{% translate "Sem “Código do QR code”: o QR aponta direto para este formulário e uma nova versão vai precisar de outro QR. Para não reimprimir, preencha o código (seção “QR code”) antes de imprimir." %}</p>
+    {% endif %}
+
+    {% if not original.is_active %}
+    <p class="suggest-warning">{% translate "Este formulário não está aceitando respostas: o QR só vai abri-lo depois que ele for ativado." %}</p>
+    {% endif %}
+
+    {% if unstable_host %}
+    <p class="suggest-warning">{% translate "O endereço do servidor no QR é um IP ou localhost. Se ele mudar, os QR codes impressos param de funcionar." %}
+      {% if not configured_base %}{% translate "Defina a variável FICHAZERO_PUBLIC_URL com um nome fixo na rede (ex.: http://fichazero.empresa.local)." %}{% endif %}</p>
+    {% elif not configured_base %}
+    <p class="help">{% translate "Endereço do servidor tirado desta página. Para fixá-lo, defina a variável FICHAZERO_PUBLIC_URL." %}</p>
+    {% endif %}
+
+    <div class="submit-row qr-actions">
+      <a class="button default" href="{{ qr_url_admin }}?label=1" target="_blank">{% translate "Imprimir etiqueta" %}</a>
+      <a class="button" href="{{ qr_url_admin }}?format=png">{% translate "Baixar PNG" %}</a>
+      <a class="button" href="{{ qr_url_admin }}?format=svg">{% translate "Baixar SVG" %}</a>
+    </div>
+    <p class="help">{% translate "PNG para colar no Word / Excel; SVG para impressão em qualquer tamanho. Imprima com pelo menos 2,5 cm de lado." %}</p>
+  </div>
+</div>
+{% endblock %}

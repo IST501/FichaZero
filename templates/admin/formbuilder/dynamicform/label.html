@@ -1,0 +1,35 @@
+{% load i18n %}<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>{% translate "Etiqueta" %} — {{ original.title }}</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 24px; font-family: system-ui, "Segoe UI", Roboto, sans-serif; color: #000; }
+  .label { display: flex; gap: 4mm; align-items: center; width: 90mm; min-height: 40mm; padding: 3mm; border: 1px dashed #999; }
+  .label svg { width: 34mm; height: 34mm; flex: none; }
+  .label h1 { font-size: 11pt; margin: 0 0 1.5mm; line-height: 1.2; }
+  .label p { font-size: 8.5pt; margin: 0 0 1mm; line-height: 1.25; }
+  .label .code { font-family: ui-monospace, Consolas, monospace; font-size: 8pt; word-break: break-all; }
+  .label .hint { color: #444; font-size: 7.5pt; margin-top: 1.5mm; }
+  .toolbar { margin-bottom: 16px; }
+  .toolbar button { font: inherit; padding: 8px 18px; cursor: pointer; }
+  @media print { body { margin: 0; } .toolbar { display: none; } .label { border-color: #ccc; } }
+</style>
+</head>
+<body>
+<div class="toolbar"><button type="button" onclick="print()">{% translate "Imprimir" %}</button></div>
+<div class="label">
+  {{ qr_svg|safe }}
+  <div>
+    <h1>{{ original.title }}</h1>
+    {% comment %}Peças e máquinas ocultas por enquanto: o código do QR já faz a vinculação. Para reativar, tire este comment.
+    {% if original.part %}<p><strong>{{ original.part.code }}</strong>{% if original.part.name %} — {{ original.part.name }}{% endif %}</p>{% endif %}
+    {% if original.machine %}<p>{% translate "Máquina" %}: <strong>{{ original.machine.code }}</strong></p>{% endif %}
+    {% endcomment %}
+    {% if original.scan_code %}<p class="code">{{ original.scan_code }}</p>{% endif %}
+    <p class="hint">{% translate "Aponte a câmera do celular para abrir o formulário." %}</p>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,115 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% block breadcrumbs %}
+<ol class="breadcrumbs">
+  <li><a href="{% url 'admin:index' %}">{% translate "Início" %}</a></li>
+  <li><a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a></li>
+  <li><a href="{% url 'admin:formbuilder_dynamicform_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a></li>
+  <li><a href="{% url 'admin:formbuilder_dynamicform_change' original.pk %}">{{ original }}</a></li>
+  <li aria-current="page">{{ title }}</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+<div id="content-main" class="suggest">
+{% if not configured %}
+  <div class="module suggest-setup">
+    <h2>{% translate "A IA não está configurada" %}</h2>
+    <div class="suggest-body">
+      <p>{% translate "Para usar a sugestão de campos, defina a variável de ambiente ANTHROPIC_API_KEY no servidor e reinicie o Django." %}</p>
+      <ol>
+        <li>{% translate "Crie uma chave em console.anthropic.com (menu API Keys)." %}</li>
+        <li>{% translate "No servidor, defina:" %} <code>ANTHROPIC_API_KEY=sk-ant-...</code></li>
+        <li>{% translate "Opcional: escolha o modelo com" %} <code>FICHAZERO_AI_MODEL</code> ({% translate "padrão" %}: <code>claude-opus-5-5</code>).</li>
+      </ol>
+      <p><a class="button" href="{% url 'admin:formbuilder_dynamicform_change' original.pk %}">{% translate "Voltar ao formulário" %}</a></p>
+    </div>
+  </div>
+
+{% elif formset %}
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {{ formset.management_form }}
+    <p class="suggest-intro">
+      {% blocktranslate count counter=formset.forms|length %}A IA sugeriu {{ counter }} campo. Revise antes de adicionar: nada foi salvo ainda.{% plural %}A IA sugeriu {{ counter }} campos. Revise antes de adicionar: nada foi salvo ainda.{% endblocktranslate %}
+      {% translate "As linhas em amarelo são de baixa confiança." %}
+      {% if original.uses_pdf_screen and original.pdf %}{% translate "Depois, marque as regiões no editor “Mapear regiões”." %}{% endif %}
+    </p>
+    {% if formset.non_form_errors %}<p class="errornote">{{ formset.non_form_errors|join:" " }}</p>{% endif %}
+    {% if formset.total_error_count %}<p class="errornote">{% translate "Corrija as linhas marcadas. Nenhum campo foi adicionado." %}</p>{% endif %}
+    <div class="results suggest-table-wrap">
+      <table class="suggest-table">
+        <thead>
+          <tr>
+            <th scope="col">{% translate "Incluir" %}</th>
+            <th scope="col">{% translate "Etapa / grupo" %}</th>
+            <th scope="col">{% translate "Rótulo / identificador" %}</th>
+            <th scope="col">{% translate "Tipo" %}</th>
+            <th scope="col">{% translate "Obrig." %}</th>
+            <th scope="col">{% translate "Unidade" %}</th>
+            <th scope="col">{% translate "Opções / ajuda" %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in formset %}
+          <tr class="{% if row.confidence.value == 'baixa' %}low-confidence{% endif %}{% if row.errors %} has-errors{% endif %}">
+            <td>
+              {{ row.include }}{{ row.confidence }}
+              {% if row.confidence.value %}<small class="confidence">{{ row.confidence.value }}</small>{% endif %}
+            </td>
+            <td>{{ row.section }}{{ row.group }}<label class="inline-check">{{ row.is_context }} {% translate "identificação" %}</label></td>
+            <td>{{ row.label }}{{ row.name }}
+              {% for error in row.non_field_errors %}<span class="row-error">{{ error }}</span>{% endfor %}
+              {% for field in row %}{% for error in field.errors %}<span class="row-error">{{ field.label|capfirst }}: {{ error }}</span>{% endfor %}{% endfor %}
+            </td>
+            <td>{{ row.field_type }}</td>
+            <td>{{ row.required }}</td>
+            <td>{{ row.unit }}</td>
+            <td>{{ row.options }}{{ row.help_text }}{{ row.max_length }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="submit-row">
+      <input type="submit" class="default" value="{% translate 'Adicionar campos ao formulário' %}">
+      <a class="button cancel-link" href="{% url 'admin:formbuilder_dynamicform_suggest' original.pk %}">{% translate "Descartar e enviar outro documento" %}</a>
+    </div>
+  </form>
+
+{% else %}
+  <form method="post" enctype="multipart/form-data" novalidate>
+    {% csrf_token %}
+    {% if source_form.non_field_errors %}<p class="errornote">{{ source_form.non_field_errors|join:" " }}</p>{% endif %}
+    <fieldset class="module aligned">
+      <h2 class="fieldset-heading">{% translate "Documento da ficha" %}</h2>
+      {% for field in source_form %}
+      <div class="form-row{% if field.errors %} errors{% endif %}">
+        {{ field.errors }}
+        <div class="flex-container{% if field.field.widget.input_type == 'checkbox' %} checkbox-row{% endif %}">
+          {% if field.field.widget.input_type == 'checkbox' %}{{ field }}{{ field.label_tag }}{% else %}{{ field.label_tag }}{{ field }}{% endif %}
+        </div>
+        {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+      </div>
+      {% endfor %}
+      <div class="suggest-body">
+        <p class="suggest-warning">{% blocktranslate %}O documento será enviado ao provedor de IA (Anthropic, modelo {{ model_name }}) para análise. Confirme se isso é permitido para documentos de clientes antes de enviar.{% endblocktranslate %}</p>
+        <p class="help">{% translate "A IA só sugere os campos; nada é salvo antes da sua revisão. A análise pode levar alguns minutos." %}</p>
+      </div>
+    </fieldset>
+    <div class="submit-row">
+      <input type="submit" class="default" value="{% translate 'Analisar documento' %}" data-busy="{% translate 'Analisando…' %}">
+    </div>
+  </form>
+{% endif %}
+</div>
+<script>
+  // Evita enviar duas vezes enquanto a IA analisa
+  document.querySelectorAll("[data-busy]").forEach((button) => {
+    button.form.addEventListener("submit", () => {
+      button.value = button.dataset.busy;
+      setTimeout(() => { button.disabled = true; });
+    });
+  });
+</script>
+{% endblock %}

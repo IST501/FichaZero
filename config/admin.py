@@ -4,7 +4,7 @@ from django.contrib.admin import AdminSite
 from django.utils import timezone
 
 # Ordem das seções no menu; as demais vão para o fim
-APP_ORDER = ["formbuilder", "submissions", "accounts", "auth"]
+APP_ORDER = ["formbuilder", "catalog", "submissions", "accounts", "auth"]
 
 
 class FichaZeroAdminSite(AdminSite):

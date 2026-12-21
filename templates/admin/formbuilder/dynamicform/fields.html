@@ -1,0 +1,59 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% block breadcrumbs %}
+<ol class="breadcrumbs">
+  <li><a href="{% url 'admin:index' %}">{% translate "Início" %}</a></li>
+  <li><a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a></li>
+  <li><a href="{% url 'admin:formbuilder_dynamicform_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a></li>
+  <li><a href="{% url 'admin:formbuilder_dynamicform_change' original.pk %}">{{ original }}</a></li>
+  <li aria-current="page">{{ title }}</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+{% if not formset.forms %}
+  <p>{% translate "Este formulário ainda não tem campos." %}</p>
+  <p><a class="button" href="{% url 'admin:formbuilder_dynamicform_change' original.pk %}">{% translate "Voltar ao formulário" %}</a></p>
+{% else %}
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {{ formset.management_form }}
+    <p class="suggest-intro">{% translate "Ajuste rótulos, especificações e unidades de todos os campos de uma vez. Tipo, opções e regiões continuam como estão." %}</p>
+    {% if formset.total_error_count %}<p class="errornote">{% translate "Corrija as linhas marcadas. Nada foi salvo." %}</p>{% endif %}
+    <div class="results suggest-table-wrap">
+      <table class="suggest-table fields-table">
+        <thead>
+          <tr>
+            <th scope="col">{% translate "Etapa / grupo" %}</th>
+            <th scope="col">{% translate "Rótulo" %}</th>
+            <th scope="col">{% translate "Especificação / ajuda" %}</th>
+            <th scope="col">{% translate "Unidade" %}</th>
+            <th scope="col">{% translate "Obrig." %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in formset %}
+          <tr{% if row.errors %} class="has-errors"{% endif %}>
+            <td class="col-section">{{ row.id }}{{ row.section }}{{ row.group }}</td>
+            <td class="col-label">{{ row.label }}
+              <span class="field-type">{{ row.instance.get_field_type_display }} · {{ row.instance.name }}</span>
+              {% for error in row.non_field_errors %}<span class="row-error">{{ error }}</span>{% endfor %}
+              {% for field in row %}{% for error in field.errors %}<span class="row-error">{{ field.label|capfirst }}: {{ error }}</span>{% endfor %}{% endfor %}
+            </td>
+            <td class="col-help">{{ row.help_text }}</td>
+            <td class="col-unit">{{ row.unit }}</td>
+            <td>{{ row.required }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="submit-row">
+      <input type="submit" class="default" value="{% translate 'Salvar' %}">
+      <a class="button cancel-link" href="{% url 'admin:formbuilder_dynamicform_change' original.pk %}">{% translate "Cancelar" %}</a>
+    </div>
+  </form>
+{% endif %}
+</div>
+{% endblock %}

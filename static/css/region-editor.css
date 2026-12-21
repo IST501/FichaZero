@@ -34,3 +34,11 @@
 .editor-actions button.adding { background: #2b8a3e; color: #fff; }
 .editor-help { font-size: .8rem; color: var(--body-quiet-color); padding-left: 16px; margin: 10px 0; }
 .editor-help li { list-style: disc; }
+
+/* Colunas de registro: posição das outras colunas (só visual) */
+.editor-ghost { position: absolute; border: 1px dashed rgba(31, 78, 121, .55); background: rgba(31, 78, 121, .05); pointer-events: none; }
+.editor-columns { border: 1px solid var(--rule); border-radius: 4px; padding: 10px 12px; margin-bottom: 12px; display: grid; gap: 8px; }
+.editor-columns .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.editor-columns input.small { width: 72px; }
+.editor-columns .hint { color: var(--body-quiet-color); font-size: .8rem; }
+.editor-columns .hint.editor-error { color: var(--error-fg); }

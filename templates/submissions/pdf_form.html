@@ -4,6 +4,12 @@
 {% block main_class %}wide{% endblock %}
 {% block content %}
 {% if not dynamic_form.is_active %}<p class="notice">{% translate "Formulário fechado — visualização de administrador." %}</p>{% endif %}
+{% if column %}
+<p class="sheet-status" role="status">
+  {% if sheet %}{% blocktranslate with number=sheet.number total=dynamic_form.sheet_columns %}Folha {{ number }} · preenchendo a coluna {{ column }} de {{ total }}{% endblocktranslate %}
+  {% else %}{% blocktranslate with total=dynamic_form.sheet_columns %}Folha nova · preenchendo a coluna 1 de {{ total }}{% endblocktranslate %}{% endif %}
+</p>
+{% endif %}
 {% if form.errors %}
 <div class="card error" role="alert">
   <strong>{% translate "Corrija os campos abaixo:" %}</strong>
@@ -18,6 +24,7 @@
     {% for page in pages %}
     <div class="pdf-page">
       <img src="{% url 'submissions:page_image' dynamic_form.slug page.number %}?v={{ page.pk }}" alt="" width="{{ page.page.width|floatformat:'0u' }}" height="{{ page.page.height|floatformat:'0u' }}">
+      {% for item in page.filled %}<div class="pdf-filled" style="{{ item.style }}" title="{{ item.title }}">{{ item.html }}</div>{% endfor %}
       {% for region in page.regions %}
       <label class="pdf-region{% if region.option %} pdf-option{% endif %}{% if region.bound.field.required %} is-required{% endif %}{% if region.bound.errors %} has-error{% endif %}" style="{{ region.style }}" title="{{ region.bound.label }}{% if region.option %}: {{ region.option }}{% endif %}{% if region.bound.help_text %} — {{ region.bound.help_text }}{% endif %}{% for error in region.bound.errors %} — {{ error }}{% endfor %}">
         {% if region.option %}<span class="visually-hidden">{{ region.bound.label }}: {{ region.option }}</span>{% endif %}

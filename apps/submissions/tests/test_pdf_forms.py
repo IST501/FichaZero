@@ -191,3 +191,46 @@ class PdfFormTests(TestCase):
         self.assertEqual(copy.pages.count(), 1)
         self.assertEqual(FieldRegion.objects.filter(field__form=copy).count(), 5)
         self.assertEqual(FieldRegion.objects.filter(field__form=self.form).count(), 5)
+
+    def test_new_pdf_on_copy_keeps_regions(self):
+        """Ficha de outra peça com o mesmo layout: troca o PDF da cópia e as regiões ficam."""
+        self.save_regions(FIELDS)
+        copy = duplicate_form(self.form)
+        old_page = copy.pages.get()
+        copy.pdf = ContentFile(make_pdf(), name="outra-peca.pdf")
+        copy.save()
+        rebuild_pages(copy)
+        self.assertNotEqual(copy.pages.get().pk, old_page.pk)
+        self.assertEqual(FieldRegion.objects.filter(field__form=copy).count(), 5)
+        self.assertEqual(self.form.pages.get().image, old_page.image)
+        self.assertNotEqual(self.form.pdf.name, copy.pdf.name)
+
+    def test_conformity_on_pdf(self):
+        field = {
+            "order": 1,
+            "field_type": "conformity",
+            "label": "Proteções",
+            "regions": [region(0.1, "C"), region(0.2, "NC"), region(0.3, "NA")],
+        }
+        wrong = {**field, "regions": [region(0.1, "C"), region(0.2, "Opção 2")]}
+        self.assertEqual(self.save_regions([wrong]).status_code, 400)
+        self.assertEqual(self.save_regions([field]).status_code, 200)
+
+        name = self.form.fields.get().name
+        response = self.client.get(self.url)
+        self.assertContains(response, f'type="radio" name="{name}"', count=3)
+        self.client.post(self.url, {name: "NC"})
+        self.assertEqual(Submission.objects.get().data, {name: "NC"})
+
+    def test_same_form_in_both_modes(self):
+        self.save_regions(FIELDS)
+        self.assertEqual(self.form.display_mode, "pdf")
+        self.assertIn("pages", self.client.get(self.url).context)
+
+        self.form.display_mode = "screen"
+        self.form.save()
+        response = self.client.get(self.url)
+        self.assertNotIn("pages", response.context)
+        answers = {"machine": "Injetora 12", "status": "C"}
+        self.assertEqual(self.client.post(self.url, answers).status_code, 302)
+        self.assertEqual(Submission.objects.get().data["status"], "C")

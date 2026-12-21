@@ -16,7 +16,16 @@ PADDING = 2
 
 
 def render_submission(submission):
-    dynamic_form = submission.form
+    """PDF com uma resposta; numa folha com colunas, na coluna dela."""
+    return _render(submission.form, [submission])
+
+
+def render_sheet(sheet):
+    """PDF da folha com todas as colunas já preenchidas, como o papel."""
+    return _render(sheet.form, sheet.submissions.order_by("column"))
+
+
+def _render(dynamic_form, submissions):
     with dynamic_form.pdf.open("rb") as pdf:
         writer = PdfWriter(clone_from=PdfReader(io.BytesIO(pdf.read())))
 
@@ -30,7 +39,12 @@ def render_submission(submission):
             continue
         if page.rotation:
             page.transfer_rotation_to_content()
-        overlay = _draw_overlay(page.cropbox, regions[number], submission.data)
+        items = [
+            (field, region, submission.data, dynamic_form.get_column_offset(submission.column or 1))
+            for submission in submissions
+            for field, region in regions[number]
+        ]
+        overlay = _draw_overlay(page.cropbox, items)
         page.merge_translated_page(overlay, page.cropbox.left, page.cropbox.bottom)
 
     output = io.BytesIO()
@@ -38,17 +52,18 @@ def render_submission(submission):
     return output.getvalue()
 
 
-def _draw_overlay(page_box, regions, data):
+def _draw_overlay(page_box, items):
+    """items: (campo, região, dados da resposta, deslocamento da coluna)."""
     page_width, page_height = float(page_box.width), float(page_box.height)
     buffer = io.BytesIO()
     canvas = Canvas(buffer, pagesize=(page_width, page_height))
-    for field, region in regions:
+    for field, region, data, offset in items:
         value = data.get(field.name)
         if value in (None, "", []):
             continue
         width, height = region.width * page_width, region.height * page_height
         # No PDF a origem é o canto inferior esquerdo
-        box = (region.x * page_width, page_height * (1 - region.y) - height, width, height)
+        box = ((region.x + offset) * page_width, page_height * (1 - region.y) - height, width, height)
         _draw_value(canvas, field, region, value, box)
     canvas.showPage()
     canvas.save()

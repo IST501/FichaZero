@@ -42,7 +42,9 @@ class BaseFieldType:
     name = ""
     uses_options = False  # exige preencher "options"
     uses_option_regions = False  # no PDF, cada opção tem sua própria região
+    fixed_choices = ()  # opções fixas (valor, rótulo), sem cadastrar "options"
     settings = ()  # configurações extras exibidas no editor de regiões
+    is_automatic = False  # preenchido pelo sistema no envio, sem campo para o operador
 
     def get_kwargs(self, field):
         kwargs = {
@@ -82,6 +84,10 @@ class BaseFieldType:
     def validate_config(self, field):
         """Validações da configuração do campo (rodam no admin)."""
         return []
+
+    def get_automatic_value(self, moment, user):
+        """Valor dos tipos automáticos no envio (moment já no fuso local)."""
+        raise NotImplementedError
 
 
 # ---------------- textos ----------------
@@ -182,6 +188,7 @@ class IntegerType(LimitedFieldType):
     code = "integer"
     name = _("Número inteiro")
     invalid_limit_message = _("Mínimo e máximo devem ser números inteiros.")
+    settings = (*LimitedFieldType.settings, "unit")
 
     def parse_limit(self, value):
         return int(value)
@@ -208,6 +215,7 @@ class DecimalType(LimitedFieldType):
     code = "decimal"
     name = _("Número decimal")
     invalid_limit_message = _("Mínimo e máximo devem ser números decimais.")
+    settings = (*LimitedFieldType.settings, "unit")
 
     def parse_limit(self, value):
         return Decimal(value.replace(",", "."))
@@ -331,6 +339,22 @@ class CheckboxesType(ChoiceFieldType):
 
 
 @register
+class ConformityType(BaseFieldType):
+    """Checklist com opções fixas: Conforme, Não conforme e N/A."""
+
+    code = "conformity"
+    name = _("Conformidade (C / NC / NA)")
+    uses_option_regions = True
+    fixed_choices = (("C", _("Conforme")), ("NC", _("Não conforme")), ("NA", _("N/A")))
+
+    def get_widget(self, field, **attrs):
+        return forms.RadioSelect()
+
+    def build_form_field(self, field):
+        return forms.ChoiceField(choices=self.fixed_choices, **self.get_kwargs(field))
+
+
+@register
 class YesNoType(BaseFieldType):
     code = "yes_no"
     name = _("Caixa de confirmação (sim/não)")
@@ -359,3 +383,45 @@ class SignatureType(BaseFieldType):
 
     def build_form_field(self, field):
         return forms.CharField(**self.get_kwargs(field))
+
+
+# ---------------- automáticos (registro do envio) ----------------
+class AutomaticFieldType(BaseFieldType):
+    """Preenchido pelo sistema no envio: o operador não digita (rastreabilidade)."""
+
+    is_automatic = True
+
+    def build_form_field(self, field):
+        return None
+
+
+@register
+class RecordDateType(AutomaticFieldType):
+    code = "auto_date"
+    name = _("Data do registro (automática)")
+
+    def get_automatic_value(self, moment, user):
+        return moment.date().isoformat()
+
+    def format(self, value):
+        return f"{date.fromisoformat(value):%d/%m/%Y}" if value else ""
+
+
+@register
+class RecordTimeType(AutomaticFieldType):
+    code = "auto_time"
+    name = _("Hora do registro (automática)")
+
+    def get_automatic_value(self, moment, user):
+        return moment.strftime("%H:%M")
+
+
+@register
+class RecordUserType(AutomaticFieldType):
+    code = "auto_user"
+    name = _("Responsável (usuário logado, automático)")
+
+    def get_automatic_value(self, moment, user):
+        if not user or not user.is_authenticated:
+            return ""
+        return user.get_full_name() or user.get_username()

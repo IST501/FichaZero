@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% load i18n static %}
+{% block title %}{% translate "Ler QR code" %}{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="card header">
+  <h1>{% translate "Abrir formulário pelo QR code" %}</h1>
+  <p class="help">{% translate "Aponte a câmera para o QR code da folha de processo / operação." %}</p>
+</div>
+
+{% if text and forms %}
+<div class="card">
+  <h2>{% translate "Escolha o formulário" %}</h2>
+  <p class="help">{% blocktranslate %}O código “{{ text }}” abre mais de um formulário.{% endblocktranslate %}</p>
+  <ul class="scan-choices">
+    {% for form in forms %}
+    <li><a class="btn" href="{{ form.get_absolute_url }}">{{ form.title }}</a>
+      {% comment %}Peças e máquinas ocultas por enquanto: o código do QR já faz a vinculação. Para reativar, tire este comment.
+      {% if form.part or form.machine %}<small>{% if form.part %}{{ form.part.code }}{% endif %}{% if form.part and form.machine %} · {% endif %}{% if form.machine %}{{ form.machine.code }}{% endif %}</small>{% endif %}
+      {% endcomment %}
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% elif text %}
+<div class="card error" role="alert">
+  <strong>{% translate "Nenhum formulário para este QR code." %}</strong>
+  <p>{% translate "Texto lido:" %} <code class="scan-text">{{ text }}</code></p>
+  <p class="help">{% translate "Peça ao responsável pelos formulários para cadastrar esse texto no campo “Código do QR code”." %}</p>
+</div>
+{% endif %}
+
+<div class="card scan" id="scanner" hidden>
+  <video id="scan-video" playsinline muted></video>
+  <p id="scan-status" class="help" role="status"></p>
+</div>
+
+<div class="card">
+  <div class="scan-buttons">
+    <button type="button" class="btn" id="scan-camera" hidden>{% translate "Ler com a câmera" %}</button>
+    <label class="btn secondary" id="scan-photo-label">
+      {% translate "Tirar foto do QR code" %}
+      <input type="file" id="scan-photo" accept="image/*" capture="environment" class="visually-hidden">
+    </label>
+  </div>
+  <p id="photo-status" class="help" role="status"></p>
+  <form method="get" id="scan-form" class="scan-manual">
+    <label for="scan-code">{% translate "Ou digite o código" %}</label>
+    <div class="scan-row">
+      <input type="text" name="codigo" id="scan-code" value="{{ text }}" autocomplete="off" required>
+      <button type="submit" class="btn">{% translate "Abrir" %}</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'vendor/jsqr/jsQR.js' %}" defer></script>
+<script src="{% static 'js/scan.js' %}" defer></script>
+{% endblock %}

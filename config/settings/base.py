@@ -16,6 +16,7 @@ DJANGO_APPS = [
 
 LOCAL_APPS = [
     "apps.accounts",
+    "apps.catalog",
     "apps.formbuilder",
     "apps.submissions",
 ]
@@ -95,3 +96,16 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 # PDFs enviados e imagens das páginas (servidos só por views com controle de acesso)
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
+
+# Endereço do servidor gravado nos QR codes impressos (ex.: http://fichazero.empresa.local).
+# Vazio: usa o endereço por onde o admin foi aberto.
+FICHAZERO_PUBLIC_URL = os.environ.get("FICHAZERO_PUBLIC_URL", "").strip()
+
+# Sugestão de campos por IA: desligada por padrão. Com FICHAZERO_AI_ENABLED=1 o botão
+# aparece; sem a chave, ele só explica como configurar.
+FICHAZERO_AI_ENABLED = os.environ.get("FICHAZERO_AI_ENABLED", "0") == "1"
+ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
+FICHAZERO_AI_MODEL = os.environ.get("FICHAZERO_AI_MODEL", "claude-opus-5-5")
+# Se o modelo recusar o documento, a API tenta em outro modelo. Desligue (0) para
+# modelos que não aceitam esse recurso.
+FICHAZERO_AI_FALLBACKS = os.environ.get("FICHAZERO_AI_FALLBACKS", "1") != "0"

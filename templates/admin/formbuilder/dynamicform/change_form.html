@@ -4,5 +4,11 @@
 {% if original.pdf %}
 <li><a class="primary" href="{% url 'admin:formbuilder_dynamicform_regions' original.pk %}">{% translate "Mapear regiões" %}</a></li>
 {% endif %}
+<li><a href="{% url 'admin:formbuilder_dynamicform_qr' original.pk %}">{% translate "QR code" %}</a></li>
+<li><a href="{% url 'admin:formbuilder_dynamicform_fields' original.pk %}">{% translate "Editar campos em tabela" %}</a></li>
+<li><form method="post" action="{% url 'admin:formbuilder_dynamicform_duplicate' original.pk %}" class="object-tool-form">{% csrf_token %}<button type="submit">{% translate "Duplicar" %}</button></form></li>
+{% if ai_enabled %}
+<li><a href="{% url 'admin:formbuilder_dynamicform_suggest' original.pk %}">{% translate "Sugerir campos com IA" %}</a></li>
+{% endif %}
 {{ block.super }}
 {% endblock %}

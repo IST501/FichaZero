@@ -18,7 +18,9 @@
   <div class="editor-pages" id="pages"></div>
   <aside class="editor-side">
     <div class="editor-actions">
-      <button type="button" class="button default" id="save">{% translate "Salvar" %}</button>
+      <button type="button" class="button default" id="save" title="Ctrl+S">{% translate "Salvar" %}</button>
+      <button type="button" class="button" id="undo" title="Ctrl+Z" disabled>{% translate "Desfazer" %}</button>
+      <button type="button" class="button" id="redo" title="Ctrl+Y" disabled>{% translate "Refazer" %}</button>
       <a class="button" href="{{ original.get_absolute_url }}" target="_blank">{% translate "Visualizar" %}</a>
       <button type="button" class="button" id="multi" aria-pressed="false">Selecionar vários</button>
       <span id="status" role="status"></span>
@@ -30,7 +32,10 @@
       <li>Clique numa célula ou caixinha ☐ para marcar, ou arraste para desenhar.</li>
       <li><strong>Só uma opção por linha (C / NC / NA):</strong> segure <kbd>Shift</kbd>, clique nos quadrados da linha e use <strong>Amarrar</strong>.</li>
       <li>Arraste para mover, use o canto para redimensionar, as setas para ajustar e <kbd>Delete</kbd> para excluir.</li>
+      <li><strong>Vários campos:</strong> na lista, clique num campo e <kbd>Shift</kbd> + clique no último para selecionar o intervalo; <kbd>Ctrl</kbd> + clique (na lista ou na página) inclui ou tira um campo.</li>
+      <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> desfaz, <kbd>Ctrl</kbd>+<kbd>Y</kbd> refaz, <kbd>Ctrl</kbd>+<kbd>S</kbd> salva.</li>
     </ul>
+    <div id="columns" class="editor-columns"></div>
     <div id="properties"></div>
     <h3>{% translate "Campos" %} (<span id="count">0</span>)</h3>
     <ol id="field-list"></ol>

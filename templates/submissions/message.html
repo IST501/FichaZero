@@ -1,8 +1,13 @@
 {% extends "base.html" %}
+{% load i18n %}
 {% block title %}{{ dynamic_form.title }}{% endblock %}
 {% block content %}
 <div class="card header">
   <h1>{{ dynamic_form.title }}</h1>
   <p>{{ message }}</p>
+  <p class="actions">
+    {% if again_url %}<a class="btn" href="{{ again_url }}">{% translate "Preencher outra ficha" %}</a>{% endif %}
+    <a class="btn secondary" href="{% url 'submissions:scan' %}">{% translate "Ler outro QR code" %}</a>
+  </p>
 </div>
 {% endblock %}

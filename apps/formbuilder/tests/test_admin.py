@@ -73,3 +73,84 @@ class AdminPagesTests(TestCase):
 
     def test_login_page(self):
         self.assertContains(self.client.get(reverse("admin:login")), "FichaZero")
+
+
+class DuplicateAndTableTests(TestCase):
+    def setUp(self):
+        self.form = DynamicForm.objects.create(title="Check list JM 668", slug="jm-668")
+        FormField.objects.create(
+            form=self.form, order=1, label="Pressão de injeção (P1)", name="p1",
+            field_type="decimal", help_text="Especificado: 100 ± 20 bar", unit="bar",
+        )
+        FormField.objects.create(form=self.form, order=2, label="Ciclo", name="ciclo", field_type="decimal")
+        self.client.force_login(User.objects.create_superuser("adm", "a@example.com", "x"))
+
+    def test_duplicate_button_opens_inactive_copy(self):
+        change = self.client.get(reverse("admin:formbuilder_dynamicform_change", args=[self.form.pk]))
+        self.assertContains(change, "Duplicar")
+        self.assertContains(change, "Editar campos em tabela")
+
+        url = reverse("admin:formbuilder_dynamicform_duplicate", args=[self.form.pk])
+        self.assertEqual(self.client.get(url).status_code, 302)
+        self.assertEqual(DynamicForm.objects.count(), 1)
+
+        response = self.client.post(url, follow=True)
+        copy = DynamicForm.objects.exclude(pk=self.form.pk).get()
+        self.assertRedirects(response, reverse("admin:formbuilder_dynamicform_change", args=[copy.pk]))
+        self.assertContains(response, "Cópia criada")
+        self.assertFalse(copy.is_active)
+        self.assertTrue(DynamicForm.objects.get(pk=self.form.pk).is_active)
+        self.assertEqual(
+            list(copy.fields.values_list("name", "help_text")),
+            [("p1", "Especificado: 100 ± 20 bar"), ("ciclo", "")],
+        )
+
+    def test_duplicate_requires_add_permission(self):
+        user = User.objects.create_user("staff", password="x", is_staff=True)
+        user.user_permissions.add(Permission.objects.get(codename="change_dynamicform"))
+        self.client.force_login(user)
+        url = reverse("admin:formbuilder_dynamicform_duplicate", args=[self.form.pk])
+        self.assertEqual(self.client.post(url).status_code, 403)
+        self.assertEqual(DynamicForm.objects.count(), 1)
+
+    def table_data(self, changes=None):
+        changes = changes or {}
+        data = {"form-TOTAL_FORMS": 2, "form-INITIAL_FORMS": 2}
+        for index, field in enumerate(self.form.fields.all()):
+            row = {"id": field.pk, "section": "", "group": "", "label": field.label,
+                   "help_text": field.help_text, "unit": field.unit}
+            row.update(changes.get(index, {}))
+            data.update({f"form-{index}-{key}": value for key, value in row.items()})
+        return data
+
+    def test_table_edits_all_fields(self):
+        url = reverse("admin:formbuilder_dynamicform_fields", args=[self.form.pk])
+        self.assertContains(self.client.get(url), "Especificado: 100 ± 20 bar")
+
+        data = self.table_data({
+            0: {"help_text": "Especificado: 120 ± 10 bar", "section": "Parâmetros"},
+            1: {"help_text": "Especificado: 81 ± 2 s", "unit": "s"},
+        })
+        response = self.client.post(url, data)
+        self.assertRedirects(response, reverse("admin:formbuilder_dynamicform_change", args=[self.form.pk]))
+        self.assertEqual(
+            list(self.form.fields.values_list("section", "help_text", "unit", "field_type")),
+            [("Parâmetros", "Especificado: 120 ± 10 bar", "bar", "decimal"),
+             ("", "Especificado: 81 ± 2 s", "s", "decimal")],
+        )
+
+    def test_table_saves_nothing_on_error(self):
+        url = reverse("admin:formbuilder_dynamicform_fields", args=[self.form.pk])
+        data = self.table_data({0: {"help_text": "novo"}, 1: {"label": ""}})
+        response = self.client.post(url, data)
+        self.assertContains(response, "Corrija as linhas marcadas")
+        self.assertEqual(self.form.fields.get(name="p1").help_text, "Especificado: 100 ± 20 bar")
+
+    def test_table_only_edits_this_form(self):
+        other = DynamicForm.objects.create(title="Outro", slug="outro")
+        foreign = FormField.objects.create(form=other, label="Alheio", name="alheio")
+        url = reverse("admin:formbuilder_dynamicform_fields", args=[self.form.pk])
+        data = self.table_data({0: {"id": foreign.pk, "label": "Invadido"}})
+        self.client.post(url, data)
+        foreign.refresh_from_db()
+        self.assertEqual(foreign.label, "Alheio")

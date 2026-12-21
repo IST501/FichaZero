@@ -9,6 +9,8 @@ from django.db import models
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
+from apps.catalog.models import Machine, Part, normalize_code
+
 from . import field_types
 
 
@@ -27,7 +29,17 @@ class DynamicFormQuerySet(models.QuerySet):
             field_count=count("fields"),
             region_count=count("fields__regions"),
             submission_count=count("submissions"),
-        ).prefetch_related(models.Prefetch("pages", queryset=FormPage.objects.defer("guides")))
+        ).select_related("part", "machine").prefetch_related(
+            models.Prefetch("pages", queryset=FormPage.objects.defer("guides"))
+        )
+
+
+MAX_SHEET_COLUMNS = 31
+
+
+class DisplayMode(models.TextChoices):
+    PDF = "pdf", _("Sobre o PDF")
+    SCREEN = "screen", _("Tela para tablet/celular")
 
 
 class DynamicForm(models.Model):
@@ -36,6 +48,23 @@ class DynamicForm(models.Model):
         _("link público"), max_length=80, unique=True, help_text=_("Endereço do formulário: /f/<link>/")
     )
     description = models.TextField(_("descrição"), blank=True)
+    # Peça e máquina da ficha; PROTECT: não se apaga um cadastro ainda usado
+    part = models.ForeignKey(
+        Part,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="forms",
+        verbose_name=_("peça"),
+    )
+    machine = models.ForeignKey(
+        Machine,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="forms",
+        verbose_name=_("máquina"),
+    )
     pdf = models.FileField(
         _("documento PDF"),
         upload_to="forms/pdfs/",
@@ -43,6 +72,32 @@ class DynamicForm(models.Model):
         validators=[FileExtensionValidator(["pdf"])],
         help_text=_("Opcional. Depois de salvar, use “Mapear regiões” para definir onde ele é preenchido."),
     )
+    scan_code = models.CharField(
+        _("código do QR code"),
+        max_length=200,
+        blank=True,
+        db_index=True,
+        help_text=_(
+            "Texto do QR code da folha de processo / operação que abre este formulário em /ler/. "
+            "Ex.: RCF0030A0180 | 010P2. Se não souber, leia o QR em /ler/: a página mostra o texto lido."
+        ),
+    )
+    display_mode = models.CharField(
+        _("modo de preenchimento"),
+        max_length=10,
+        choices=DisplayMode.choices,
+        blank=True,
+        help_text=_("Em branco: “Sobre o PDF” quando houver PDF; senão, “Tela”."),
+    )
+    # Folha com várias colunas de registro (ex.: início e meio de turno): cada
+    # resposta preenche a próxima coluna livre; configurado em "Mapear regiões"
+    sheet_columns = models.PositiveSmallIntegerField(
+        _("colunas de registro"),
+        default=1,
+        validators=[MinValueValidator(1), MaxValueValidator(MAX_SHEET_COLUMNS)],
+    )
+    # Deslocamento horizontal de cada coluna em relação à primeira (fração da largura da página)
+    column_offsets = models.JSONField(_("posição das colunas"), default=list, blank=True)
     is_active = models.BooleanField(_("aceitando respostas"), default=True)
     login_required = models.BooleanField(_("exigir login para responder"), default=False)
     one_submission_per_user = models.BooleanField(
@@ -65,6 +120,26 @@ class DynamicForm(models.Model):
 
     def __str__(self):
         return self.title
+
+    def save(self, *args, **kwargs):
+        if not self.display_mode:
+            self.display_mode = DisplayMode.PDF if self.pdf else DisplayMode.SCREEN
+        self.scan_code = normalize_code(self.scan_code)
+        super().save(*args, **kwargs)
+
+    @property
+    def uses_sheets(self):
+        """Respostas agrupadas em folhas, uma coluna por resposta."""
+        return self.sheet_columns > 1
+
+    def get_column_offset(self, column):
+        """Deslocamento da coluna (1 = primeira); 0 se não houver posição salva."""
+        offsets = self.column_offsets or []
+        return offsets[column - 1] if 0 < column <= len(offsets) else 0
+
+    @property
+    def uses_pdf_screen(self):
+        return self.display_mode == DisplayMode.PDF
 
     def get_absolute_url(self):
         return reverse("submissions:submit", args=[self.slug])
@@ -135,6 +210,21 @@ class FormField(models.Model):
     )
     max_value = models.CharField(_("valor máximo"), max_length=30, blank=True)
     options = models.TextField(_("opções"), blank=True, help_text=_("Uma opção por linha."))
+    section = models.CharField(
+        _("etapa"),
+        max_length=100,
+        blank=True,
+        help_text=_("Aba no modo Tela. Ex.: Identificação, Verificações, Parâmetros."),
+    )
+    group = models.CharField(
+        _("grupo"), max_length=60, blank=True, help_text=_("Etiqueta curta. Ex.: Segurança, Molde.")
+    )
+    unit = models.CharField(_("unidade"), max_length=20, blank=True, help_text=_("Ex.: bar, °C, s."))
+    is_context = models.BooleanField(
+        _("campo de identificação"),
+        default=False,
+        help_text=_("Máquina, molde, OP, produto, lote… Pode vir preenchido pelo link ou QR code."),
+    )
     regex = models.CharField(_("validação (regex)"), max_length=200, blank=True)
     regex_message = models.CharField(_("mensagem de erro da regex"), max_length=200, blank=True)
 
@@ -154,6 +244,8 @@ class FormField(models.Model):
         return field_types.FIELD_TYPES[self.field_type]
 
     def get_options(self):
+        if self.type_handler.fixed_choices:
+            return [value for value, _label in self.type_handler.fixed_choices]
         return [option.strip() for option in self.options.splitlines() if option.strip()]
 
     def clean(self):

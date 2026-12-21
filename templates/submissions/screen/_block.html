@@ -1,0 +1,82 @@
+{% load i18n %}
+{% if block.kind == "context" %}
+<div class="context-grid">
+  {% for item in block.items %}
+  <div class="context-card{% if item.bound.errors %} has-error{% endif %}{% if item.locked %} is-locked{% endif %}" data-field="{{ item.field.name }}"{% if item.field.required %} data-required{% endif %}>
+    <label for="{{ item.bound.id_for_label }}">{{ item.bound.label }}{% if item.field.required %} <span class="required">*</span>{% endif %}</label>
+    {{ item.bound }}
+    {% if item.locked %}<span class="tag-ok">{% translate "Preenchido pelo QR code" %}</span>{% endif %}
+    {% include "submissions/screen/_errors.html" %}
+  </div>
+  {% endfor %}
+</div>
+
+{% elif block.kind == "check" %}
+<div class="check-list">
+  {% for item in block.items %}
+  <div class="check-row{% if item.bound.errors %} has-error{% endif %}" role="group" aria-labelledby="label-{{ item.field.name }}" data-field="{{ item.field.name }}"{% if item.field.required %} data-required{% endif %}{% if item.field.field_type == "conformity" %} data-conformity{% endif %}>
+    <span class="check-number" aria-hidden="true">{{ item.position }}</span>
+    {% if item.field.group %}<span class="check-group">{{ item.field.group }}</span>{% endif %}
+    <div class="check-text">
+      <span id="label-{{ item.field.name }}">{{ item.bound.label }}{% if item.field.required %} <span class="required">*</span>{% endif %}</span>
+      {% if item.bound.help_text %}<small>{{ item.bound.help_text }}</small>{% endif %}
+      {% include "submissions/screen/_errors.html" %}
+    </div>
+    <div class="choice-buttons">
+      {% if item.options %}
+        {% for option in item.options %}
+        <label class="choice tone-{{ option.tone }}">{{ option.widget.tag }}{% if item.field.field_type == "conformity" %}<span aria-hidden="true">{{ option.widget.data.value }}</span><span class="visually-hidden">{{ option.widget.choice_label }}</span>{% else %}<span>{{ option.widget.choice_label }}</span>{% endif %}</label>
+        {% endfor %}
+      {% else %}
+        <label class="choice tone-ok">{{ item.bound }}<span>{% translate "Sim" %}</span></label>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{% elif block.kind == "number" %}
+<div class="param-card">
+  <table class="params">
+    <thead><tr><th scope="col">{% translate "Parâmetro" %}</th><th scope="col">{% translate "Unidade" %}</th><th scope="col">{% translate "Real" %}</th><th scope="col">{% translate "Fonte" %}</th></tr></thead>
+    <tbody>
+      {% for item in block.items %}
+      <tr class="{% if item.bound.errors %}has-error{% endif %}" data-field="{{ item.field.name }}"{% if item.field.required %} data-required{% endif %}>
+        <th scope="row">
+          <label for="{{ item.bound.id_for_label }}">{{ item.bound.label }}{% if item.field.required %} <span class="required">*</span>{% endif %}</label>
+          {% if item.bound.help_text %}<small>{{ item.bound.help_text }}</small>{% endif %}
+        </th>
+        <td class="param-unit">{{ item.field.unit|default:"—" }}</td>
+        <td class="param-value">{{ item.bound }}{% include "submissions/screen/_errors.html" %}</td>
+        <td><span class="source">{% translate "Manual" %}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% elif block.kind == "pills" %}
+{% for item in block.items %}
+<div class="field-card{% if item.bound.errors %} has-error{% endif %}" role="group" aria-labelledby="label-{{ item.field.name }}" data-field="{{ item.field.name }}"{% if item.field.required %} data-required{% endif %}>
+  <span class="field-label" id="label-{{ item.field.name }}">{{ item.bound.label }}{% if item.field.required %} <span class="required">*</span>{% endif %}</span>
+  {% if item.bound.help_text %}<small class="field-help">{{ item.bound.help_text }}</small>{% endif %}
+  <div class="pills">
+    {% for option in item.options %}
+    <label class="pill">{{ option.widget.tag }}<span>{{ option.widget.choice_label }}</span></label>
+    {% endfor %}
+  </div>
+  {% include "submissions/screen/_errors.html" %}
+</div>
+{% endfor %}
+
+{% else %}
+{% for item in block.items %}
+<div class="field-card{% if item.bound.errors %} has-error{% endif %}" data-field="{{ item.field.name }}"{% if item.field.required %} data-required{% endif %}>
+  <label class="field-label" for="{{ item.bound.id_for_label }}">{{ item.bound.label }}{% if item.field.required %} <span class="required">*</span>{% endif %}</label>
+  {% if item.bound.help_text %}<small class="field-help">{{ item.bound.help_text }}</small>{% endif %}
+  {{ item.bound }}
+  {% if item.bound.field.max_length %}<div class="counter" data-for="{{ item.bound.id_for_label }}" data-max="{{ item.bound.field.max_length }}"></div>{% endif %}
+  {% include "submissions/screen/_errors.html" %}
+</div>
+{% endfor %}
+{% endif %}

@@ -36,3 +36,29 @@ class DuplicateFormTests(TestCase):
         self.assertEqual([first.slug, second.slug], ["registration-copy", "registration-copy-2"])
         for item in (form, first, second):
             self.assertEqual(item.fields.count(), 1)
+
+
+class ConformityTests(TestCase):
+    def setUp(self):
+        form = DynamicForm.objects.create(title="Checklist", slug="checklist")
+        self.field = FormField.objects.create(
+            form=form, label="Proteções", name="guards", field_type="conformity"
+        )
+
+    def test_fixed_options_without_config(self):
+        self.field.full_clean()
+        self.assertEqual(self.field.get_options(), ["C", "NC", "NA"])
+        choices = self.field.build_form_field().choices
+        self.assertEqual([label for _value, label in choices], ["Conforme", "Não conforme", "N/A"])
+
+
+class DynamicFormDefaultsTests(TestCase):
+    def test_display_mode_follows_pdf(self):
+        without_pdf = DynamicForm.objects.create(title="A", slug="a")
+        with_pdf = DynamicForm.objects.create(title="B", slug="b", pdf="forms/pdfs/b.pdf")
+        chosen = DynamicForm.objects.create(
+            title="C", slug="c", pdf="forms/pdfs/c.pdf", display_mode="screen"
+        )
+        self.assertEqual(without_pdf.display_mode, "screen")
+        self.assertEqual(with_pdf.display_mode, "pdf")
+        self.assertEqual(chosen.display_mode, "screen")
