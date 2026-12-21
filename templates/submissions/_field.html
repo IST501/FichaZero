@@ -1,0 +1,7 @@
+<div class="card field{% if field.errors %} has-error{% endif %}">
+  <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="required">*</span>{% endif %}</label>
+  {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+  {{ field }}
+  {% if field.field.max_length %}<div class="counter" data-for="{{ field.id_for_label }}" data-max="{{ field.field.max_length }}"></div>{% endif %}
+  {% for error in field.errors %}<div class="error-message">{{ error }}</div>{% endfor %}
+</div>

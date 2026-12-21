@@ -1,0 +1,8 @@
+{% extends "admin/change_form.html" %}
+{% load i18n %}
+{% block object-tools-items %}
+{% if original.pdf %}
+<li><a class="primary" href="{% url 'admin:formbuilder_dynamicform_regions' original.pk %}">{% translate "Mapear regiões" %}</a></li>
+{% endif %}
+{{ block.super }}
+{% endblock %}

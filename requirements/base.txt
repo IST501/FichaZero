@@ -1,0 +1,7 @@
+Django>=5.0,<7
+openpyxl>=3.1
+whitenoise>=6.6
+pillow>=11
+pypdf>=5
+pypdfium2>=5
+reportlab>=4

@@ -1,0 +1,74 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% block nav-breadcrumbs %}{% endblock %}
+{% block object-tools %}
+{% if perms.formbuilder.add_dynamicform %}
+<ul class="object-tools"><li><a class="addlink" href="{% url 'admin:formbuilder_dynamicform_add' %}">{% translate "Novo formulário" %}</a></li></ul>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+{% if forms is None and latest_submissions is None %}
+<p>{% translate "Você não tem permissão para ver os formulários nem as respostas." %}</p>
+{% else %}
+<dl class="sheet-header">
+  {% if latest_submissions is not None %}
+  <div><dt>{% translate "Respostas hoje" %}</dt><dd>{{ today_count }}</dd></div>
+  <div><dt>{% translate "Respostas nos últimos 7 dias" %}</dt><dd>{{ week_count }}</dd></div>
+  {% endif %}
+  {% if forms is not None %}
+  <div><dt>{% translate "Formulários abertos" %}</dt><dd>{{ open_form_count }} <small>{% blocktranslate with total=forms|length %}de {{ total }}{% endblocktranslate %}</small></dd></div>
+  {% endif %}
+</dl>
+{% endif %}
+
+{% if forms is not None %}
+<section class="panel-section" aria-labelledby="forms-heading">
+  <h2 id="forms-heading">{% translate "Formulários" %}</h2>
+  <ul class="form-grid">
+    {% for form in forms %}
+    <li>
+      {% if form.cover_url %}<img class="cover" src="{{ form.cover_url }}" alt="" loading="lazy">{% else %}<span class="cover blank" aria-hidden="true"></span>{% endif %}
+      <div class="body">
+        <h3><a href="{% url 'admin:formbuilder_dynamicform_change' form.pk %}">{{ form.title }}</a></h3>
+        {% if not form.is_active %}<p class="status closed">{% translate "Fechado para respostas" %}</p>
+        {% elif form.pdf and not form.region_count %}<p class="status pending">{% translate "Falta mapear as regiões" %}</p>
+        {% elif not form.field_count %}<p class="status pending">{% translate "Ainda sem campos" %}</p>
+        {% else %}<p class="status open">{% translate "Aceitando respostas" %}</p>{% endif %}
+        <p class="numbers">{% blocktranslate count n=form.field_count %}{{ n }} campo{% plural %}{{ n }} campos{% endblocktranslate %}, {% blocktranslate count n=form.submission_count %}{{ n }} resposta{% plural %}{{ n }} respostas{% endblocktranslate %}</p>
+        <p class="links">
+          {% if form.pdf and perms.formbuilder.change_dynamicform %}<a href="{% url 'admin:formbuilder_dynamicform_regions' form.pk %}">{% translate "Mapear regiões" %}</a>{% endif %}
+          <a href="{{ form.get_absolute_url }}" target="_blank">{% translate "Abrir" %}</a>
+          {% if form.submission_count and perms.submissions.view_submission %}<a href="{% url 'admin:submissions_submission_changelist' %}?form__id__exact={{ form.pk }}">{% translate "Respostas" %}</a>{% endif %}
+        </p>
+      </div>
+    </li>
+    {% empty %}
+    <li class="empty">{% translate "Nenhum formulário ainda. Crie o primeiro e envie o PDF da sua ficha." %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if latest_submissions is not None %}
+<section class="panel-section module" aria-labelledby="submissions-heading">
+  <h2 id="submissions-heading">{% translate "Últimas respostas" %}</h2>
+  {% if latest_submissions %}
+  <div class="table-scroll"><table>
+    <thead><tr><th scope="col">{% translate "Nº" %}</th><th scope="col">{% translate "Formulário" %}</th><th scope="col">{% translate "Enviado por" %}</th><th scope="col">{% translate "Enviado em" %}</th><th scope="col">{% translate "Documento" %}</th></tr></thead>
+    <tbody>
+    {% for submission in latest_submissions %}
+    <tr>
+      <th scope="row"><a href="{% url 'admin:submissions_submission_change' submission.pk %}">{{ submission.pk }}</a></th>
+      <td>{{ submission.form }}</td>
+      <td>{% if submission.user %}{{ submission.user }}{% else %}{% translate "Sem login" %}{% endif %}</td>
+      <td>{{ submission.created_at|date:"d/m/Y H:i" }}</td>
+      <td>{% if submission.form.pdf %}<a href="{% url 'submissions:submission_pdf' submission.pk %}" target="_blank">{% translate "Abrir PDF" %}</a>{% else %}-{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="empty">{% translate "As respostas dos operadores aparecem aqui." %}</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

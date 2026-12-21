@@ -1,0 +1,44 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+
+{# Depois de todo o CSS do Django, para que o tema prevaleça #}
+{% block responsive %}{{ block.super }}
+<link rel="icon" href="{% static 'img/icon.svg' %}" type="image/svg+xml">
+<link rel="stylesheet" href="{% static 'css/admin.css' %}">
+<script src="{% static 'js/admin.js' %}" defer></script>
+{% endblock %}
+
+{% block branding %}
+<a id="site-name" href="{% url 'admin:index' %}">
+  <svg viewBox="0 0 32 32" aria-hidden="true"><path class="box" d="M20 5H5v22h22V16"/><path class="tick" d="M10 14l6 7L29 3"/></svg>
+  <span><strong>FichaZero</strong><small>{{ site_header }}</small></span>
+</a>
+{% if user.is_anonymous %}{% include "admin/color_theme_toggle.html" %}{% endif %}
+{% endblock %}
+
+{% block nav-global %}
+{% if has_permission %}
+{% url 'admin:index' as index_url %}
+<nav id="site-nav" aria-label="{% translate 'Menu principal' %}">
+  <a href="{{ index_url }}" title="{% translate 'Painel' %}"{% if request.path == index_url %} aria-current="page"{% endif %}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z"/></svg><span>{% translate "Painel" %}</span>
+  </a>
+  {% for app in available_apps %}{% for model in app.models %}{% if model.admin_url %}
+  <a href="{{ model.admin_url }}" title="{{ model.name|capfirst }}"{% if model.admin_url in request.path %} aria-current="page"{% endif %}>
+    <svg viewBox="0 0 24 24" aria-hidden="true">{% if model.object_name == "DynamicForm" %}<path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h3"/>{% elif model.object_name == "Submission" %}<path d="M20 11v9H4V4h11M8 11l4 4 9-11"/>{% elif model.object_name == "User" %}<path d="M8 8a4 4 0 1 0 8 0 4 4 0 1 0-8 0M4 21c0-9 16-9 16 0"/>{% elif model.object_name == "Group" %}<path d="M5 9a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 20c0-7 12-7 12 0M15 6a3 3 0 1 1 0 6M17 14c3 0 5 2 5 6"/>{% else %}<path d="M4 6h16M4 12h16M4 18h16"/>{% endif %}</svg><span>{{ model.name|capfirst }}</span>
+  </a>
+  {% endif %}{% endfor %}{% endfor %}
+</nav>
+{% endif %}
+{% endblock %}
+
+{% block usertools %}
+{% if has_permission %}
+<div id="user-tools">
+  <strong>{% firstof user.get_short_name user.get_username %}</strong>
+  {% if user.has_usable_password %}<a href="{% url 'admin:password_change' %}">{% translate "Alterar senha" %}</a>{% endif %}
+  <form id="logout-form" method="post" action="{% url 'admin:logout' %}">{% csrf_token %}<button type="submit">{% translate "Sair" %}</button></form>
+  {% include "admin/color_theme_toggle.html" %}
+</div>
+{% endif %}
+{% endblock %}

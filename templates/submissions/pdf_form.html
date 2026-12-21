@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% load i18n static %}
+{% block title %}{{ dynamic_form.title }}{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+{% if not dynamic_form.is_active %}<p class="notice">{% translate "Formulário fechado — visualização de administrador." %}</p>{% endif %}
+{% if form.errors %}
+<div class="card error" role="alert">
+  <strong>{% translate "Corrija os campos abaixo:" %}</strong>
+  <ul>
+    {% for field in form %}{% for error in field.errors %}<li>{{ field.label }}: {{ error }}</li>{% endfor %}{% endfor %}
+  </ul>
+</div>
+{% endif %}
+<form method="post" novalidate>
+  {% csrf_token %}
+  <div class="pdf-scroll">
+    {% for page in pages %}
+    <div class="pdf-page">
+      <img src="{% url 'submissions:page_image' dynamic_form.slug page.number %}?v={{ page.pk }}" alt="" width="{{ page.page.width|floatformat:'0u' }}" height="{{ page.page.height|floatformat:'0u' }}">
+      {% for region in page.regions %}
+      <label class="pdf-region{% if region.option %} pdf-option{% endif %}{% if region.bound.field.required %} is-required{% endif %}{% if region.bound.errors %} has-error{% endif %}" style="{{ region.style }}" title="{{ region.bound.label }}{% if region.option %}: {{ region.option }}{% endif %}{% if region.bound.help_text %} — {{ region.bound.help_text }}{% endif %}{% for error in region.bound.errors %} — {{ error }}{% endfor %}">
+        {% if region.option %}<span class="visually-hidden">{{ region.bound.label }}: {{ region.option }}</span>{% endif %}
+        {{ region.html }}
+      </label>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+  {% for field in unplaced %}{% include "submissions/_field.html" %}{% endfor %}
+  <button type="submit" class="btn">{% translate "Enviar" %}</button>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/signature.js' %}" defer></script>
+<script src="{% static 'js/form.js' %}" defer></script>
+{% endblock %}

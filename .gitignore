@@ -1,6 +1,8 @@
 __pycache__/
 *.pyc
-db.sqlite3
+*.sqlite3
 staticfiles/
+venv/
 .venv/
 .env
+media/

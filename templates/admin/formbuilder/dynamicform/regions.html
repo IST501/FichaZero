@@ -1,0 +1,40 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/region-editor.css' %}">{% endblock %}
+{% block bodyclass %}{{ block.super }} compact{% endblock %}
+{% block breadcrumbs %}
+<ol class="breadcrumbs">
+  <li><a href="{% url 'admin:index' %}">{% translate "Início" %}</a></li>
+  <li><a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a></li>
+  <li><a href="{% url 'admin:formbuilder_dynamicform_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a></li>
+  <li><a href="{% url 'admin:formbuilder_dynamicform_change' original.pk %}">{{ original }}</a></li>
+  <li aria-current="page">{% translate "Mapear regiões" %}</li>
+</ol>
+{% endblock %}
+{% block content %}
+{% csrf_token %}
+{{ editor_data|json_script:"editor-data" }}
+<div class="editor">
+  <div class="editor-pages" id="pages"></div>
+  <aside class="editor-side">
+    <div class="editor-actions">
+      <button type="button" class="button default" id="save">{% translate "Salvar" %}</button>
+      <a class="button" href="{{ original.get_absolute_url }}" target="_blank">{% translate "Visualizar" %}</a>
+      <button type="button" class="button" id="multi" aria-pressed="false">Selecionar vários</button>
+      <span id="status" role="status"></span>
+    </div>
+    <ul class="editor-legend">
+      <li class="optional">Opcional</li><li class="required">Obrigatório</li><li class="tied">Amarrado</li><li class="active">Selecionado</li>
+    </ul>
+    <ul class="editor-help">
+      <li>Clique numa célula ou caixinha ☐ para marcar, ou arraste para desenhar.</li>
+      <li><strong>Só uma opção por linha (C / NC / NA):</strong> segure <kbd>Shift</kbd>, clique nos quadrados da linha e use <strong>Amarrar</strong>.</li>
+      <li>Arraste para mover, use o canto para redimensionar, as setas para ajustar e <kbd>Delete</kbd> para excluir.</li>
+    </ul>
+    <div id="properties"></div>
+    <h3>{% translate "Campos" %} (<span id="count">0</span>)</h3>
+    <ol id="field-list"></ol>
+  </aside>
+</div>
+<script src="{% static 'js/region-editor.js' %}" defer></script>
+{% endblock %}

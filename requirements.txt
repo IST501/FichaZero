@@ -1,6 +1,0 @@
-Django>=5.0,<7
-openpyxl>=3.1
-whitenoise>=6.6
-gunicorn>=22.0; sys_platform != "win32"
-waitress>=3.0; sys_platform == "win32"
-# psycopg[binary]>=3.1   # descomente se for usar PostgreSQL
